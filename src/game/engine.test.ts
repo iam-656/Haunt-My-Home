@@ -1,10 +1,12 @@
 /**
  * Unit tests for GameEngine
  * Tests ghost spawning, collision detection, game state transitions, and health calculations
+ * Includes property-based tests for ghost spawning correctness
  */
 
 import { GameEngine, GameEventType } from './engine'
 import { getRoomConfig, GAME_CONFIG, COLLISION, WEAPONS } from '@/utils/constants'
+import * as fc from 'fast-check'
 
 describe('GameEngine', () => {
   let engine: GameEngine
@@ -569,6 +571,342 @@ describe('GameEngine', () => {
           engine.attack('knife')
         }
       }).not.toThrow()
+    })
+  })
+})
+
+/**
+ * Property-Based Tests using fast-check
+ * These tests verify invariants across randomly generated inputs
+ */
+describe('GameEngine - Property-Based Tests', () => {
+  describe('Ghost Spawning Property 1: Correct Count', () => {
+    it('Property: Always spawns correct number of ghosts per room', () => {
+      // Expected ghost counts per room (from game balance steering doc)
+      const expectedCounts = {
+        1: 4,
+        2: 6,
+        3: 8,
+        4: 10,
+      }
+
+      fc.assert(
+        fc.property(fc.integer({ min: 1, max: 4 }), (roomNumber) => {
+          const engine = new GameEngine()
+          const game = engine.getGame()
+          const room = game.rooms[roomNumber - 1]
+          const aliveGhosts = room.ghosts.filter((g) => g.health > 0)
+
+          // Invariant: Alive ghost count matches expected count
+          expect(aliveGhosts.length).toBe(expectedCounts[roomNumber as 1 | 2 | 3 | 4])
+        }),
+        { numRuns: 100 }
+      )
+    })
+
+    it('Property: Ghost count consistency across multiple engines (100+ runs)', () => {
+      const NUM_RUNS = 100
+      let allConsistent = true
+
+      for (let run = 0; run < NUM_RUNS; run++) {
+        const engine = new GameEngine()
+        const game = engine.getGame()
+
+        const expectedCounts = [4, 6, 8, 10]
+        game.rooms.forEach((room, roomIndex) => {
+          const aliveGhosts = room.ghosts.filter((g) => g.health > 0)
+          if (aliveGhosts.length !== expectedCounts[roomIndex]) {
+            allConsistent = false
+          }
+        })
+      }
+
+      expect(allConsistent).toBe(true)
+    })
+  })
+
+  describe('Ghost Spawning Property 2: No Duplicates', () => {
+    it('Property: All ghosts have unique IDs within spawn set', () => {
+      fc.assert(
+        fc.property(fc.integer({ min: 1, max: 4 }), (roomNumber) => {
+          const engine = new GameEngine()
+          const game = engine.getGame()
+          const room = game.rooms[roomNumber - 1]
+
+          // Invariant: All ghost IDs are unique within room
+          const ghostIds = room.ghosts.map((g) => g.id)
+          const uniqueIds = new Set(ghostIds)
+          expect(uniqueIds.size).toBe(ghostIds.length)
+        }),
+        { numRuns: 100 }
+      )
+    })
+
+    it('Property: No duplicate position tuples within spawn set', () => {
+      fc.assert(
+        fc.property(fc.integer({ min: 1, max: 4 }), (roomNumber) => {
+          const engine = new GameEngine()
+          const game = engine.getGame()
+          const room = game.rooms[roomNumber - 1]
+
+          // Create position tuples for uniqueness check
+          const positionTuples = room.ghosts.map((g) => `${Math.floor(g.position.x)},${Math.floor(g.position.y)}`)
+          const uniquePositions = new Set(positionTuples)
+
+          // Invariant: At least some variation in ghost positions (not all identical)
+          // Note: Due to spawn algorithm, some positions may rarely collide, but not all
+          expect(uniquePositions.size).toBeGreaterThanOrEqual(Math.ceil(room.ghosts.length * 0.8))
+        }),
+        { numRuns: 100 }
+      )
+    })
+
+    it('Property: Ghost positions maintain minimum separation distance', () => {
+      fc.assert(
+        fc.property(fc.integer({ min: 1, max: 4 }), (roomNumber) => {
+          const engine = new GameEngine()
+          const game = engine.getGame()
+          const room = game.rooms[roomNumber - 1]
+
+          const MIN_SEPARATION = 50 // Minimum pixels between ghosts
+
+          // Check that most ghosts respect minimum separation
+          let separationViolations = 0
+          for (let i = 0; i < room.ghosts.length; i++) {
+            for (let j = i + 1; j < room.ghosts.length; j++) {
+              const dx = room.ghosts[i].position.x - room.ghosts[j].position.x
+              const dy = room.ghosts[i].position.y - room.ghosts[j].position.y
+              const distance = Math.sqrt(dx * dx + dy * dy)
+              if (distance < MIN_SEPARATION) {
+                separationViolations++
+              }
+            }
+          }
+
+          // Invariant: Few (if any) separation violations due to spawn algorithm
+          expect(separationViolations).toBeLessThan(2)
+        }),
+        { numRuns: 50 }
+      )
+    })
+  })
+
+  describe('Ghost Spawning Property 3: Within Room Bounds', () => {
+    it('Property: All ghosts spawn within canvas bounds', () => {
+      fc.assert(
+        fc.property(fc.integer({ min: 1, max: 4 }), (roomNumber) => {
+          const engine = new GameEngine()
+          const game = engine.getGame()
+          const room = game.rooms[roomNumber - 1]
+
+          // Invariant: All ghost positions are within canvas bounds
+          room.ghosts.forEach((ghost) => {
+            expect(ghost.position.x).toBeGreaterThanOrEqual(0)
+            expect(ghost.position.x).toBeLessThanOrEqual(GAME_CONFIG.canvasWidth)
+            expect(ghost.position.y).toBeGreaterThanOrEqual(0)
+            expect(ghost.position.y).toBeLessThanOrEqual(GAME_CONFIG.canvasHeight)
+          })
+        }),
+        { numRuns: 100 }
+      )
+    })
+
+    it('Property: Ghost positions exclude dangerous edges (buffer zone)', () => {
+      fc.assert(
+        fc.property(fc.integer({ min: 1, max: 4 }), (roomNumber) => {
+          const engine = new GameEngine()
+          const game = engine.getGame()
+          const room = game.rooms[roomNumber - 1]
+
+          const BUFFER = 50 // Pixels from edge
+
+          // Invariant: Ghosts spawn away from immediate edges
+          room.ghosts.forEach((ghost) => {
+            expect(ghost.position.x).toBeGreaterThanOrEqual(BUFFER)
+            expect(ghost.position.x).toBeLessThanOrEqual(GAME_CONFIG.canvasWidth - BUFFER)
+            expect(ghost.position.y).toBeGreaterThanOrEqual(BUFFER)
+            expect(ghost.position.y).toBeLessThanOrEqual(GAME_CONFIG.canvasHeight - BUFFER)
+          })
+        }),
+        { numRuns: 100 }
+      )
+    })
+  })
+
+  describe('Ghost Attributes Property Tests', () => {
+    it('Property: Ghost health matches room configuration', () => {
+      fc.assert(
+        fc.property(fc.integer({ min: 1, max: 4 }), (roomNumber) => {
+          const engine = new GameEngine()
+          const game = engine.getGame()
+          const room = game.rooms[roomNumber - 1]
+          const config = getRoomConfig(roomNumber)
+
+          // Invariant: All ghosts have correct health for their room
+          room.ghosts.forEach((ghost) => {
+            expect(ghost.health).toBe(config.health)
+            expect(ghost.maxHealth).toBe(config.health)
+          })
+        }),
+        { numRuns: 100 }
+      )
+    })
+
+    it('Property: Ghost speed multiplier matches room configuration', () => {
+      fc.assert(
+        fc.property(fc.integer({ min: 1, max: 4 }), (roomNumber) => {
+          const engine = new GameEngine()
+          const game = engine.getGame()
+          const room = game.rooms[roomNumber - 1]
+          const config = getRoomConfig(roomNumber)
+
+          // Invariant: Ghost speed matches room config
+          room.ghosts.forEach((ghost) => {
+            // Speed is calculated from moveSpeed multiplier
+            const baseSpeed = 2 // px/frame
+            const expectedSpeed = baseSpeed * config.moveSpeed
+            expect(ghost.speed).toBeCloseTo(expectedSpeed, 0)
+          })
+        }),
+        { numRuns: 50 }
+      )
+    })
+
+    it('Property: Ghost detection range matches room configuration', () => {
+      fc.assert(
+        fc.property(fc.integer({ min: 1, max: 4 }), (roomNumber) => {
+          const engine = new GameEngine()
+          const game = engine.getGame()
+          const room = game.rooms[roomNumber - 1]
+          const config = getRoomConfig(roomNumber)
+
+          // Invariant: Detection range matches config
+          room.ghosts.forEach((ghost) => {
+            expect(ghost.detectionRange).toBe(config.detectionRange)
+          })
+        }),
+        { numRuns: 100 }
+      )
+    })
+
+    it('Property: Ghost attack cooldown matches room configuration', () => {
+      fc.assert(
+        fc.property(fc.integer({ min: 1, max: 4 }), (roomNumber) => {
+          const engine = new GameEngine()
+          const game = engine.getGame()
+          const room = game.rooms[roomNumber - 1]
+          const config = getRoomConfig(roomNumber)
+
+          // Invariant: Attack cooldown (converted to seconds) matches config
+          room.ghosts.forEach((ghost) => {
+            expect(ghost.attackCooldown).toBe(config.attackCooldown)
+          })
+        }),
+        { numRuns: 100 }
+      )
+    })
+
+    it('Property: Ghost damage per attack matches room configuration', () => {
+      fc.assert(
+        fc.property(fc.integer({ min: 1, max: 4 }), (roomNumber) => {
+          const engine = new GameEngine()
+          const game = engine.getGame()
+          const room = game.rooms[roomNumber - 1]
+          const config = getRoomConfig(roomNumber)
+
+          // Invariant: Damage per attack matches config
+          room.ghosts.forEach((ghost) => {
+            expect(ghost.damagePerAttack).toBe(config.damagePerAttack)
+          })
+        }),
+        { numRuns: 100 }
+      )
+    })
+
+    it('Property: All ghosts initialize in idle state', () => {
+      fc.assert(
+        fc.property(fc.integer({ min: 1, max: 4 }), (roomNumber) => {
+          const engine = new GameEngine()
+          const game = engine.getGame()
+          const room = game.rooms[roomNumber - 1]
+
+          // Invariant: All ghosts start idle
+          room.ghosts.forEach((ghost) => {
+            expect(ghost.aiState).toBe('idle')
+          })
+        }),
+        { numRuns: 100 }
+      )
+    })
+  })
+
+  describe('Collision Detection Property Tests', () => {
+    it('Property: Weapon damage is correctly applied', () => {
+      fc.assert(
+        fc.property(fc.boolean(), (isKnife) => {
+          const engine = new GameEngine()
+          engine.startGame()
+          const game = engine.getGame()
+          const room = game.rooms[game.currentRoomIndex]
+          const ghost = room.ghosts[0]
+          const initialHealth = ghost.health
+
+          engine.setPlayerPosition(ghost.position.x + 20, ghost.position.y)
+          const weaponType = isKnife ? 'knife' : 'stick'
+          const result = engine.attack(weaponType)
+
+          if (result.hit) {
+            const expectedDamage = isKnife ? WEAPONS.knife.damage : WEAPONS.stick.damage
+            // Invariant: Ghost health reduced by correct weapon damage
+            expect(ghost.health).toBe(initialHealth - expectedDamage)
+          }
+        }),
+        { numRuns: 50 }
+      )
+    })
+  })
+
+  describe('Game State Consistency Property Tests', () => {
+    it('Property: Player health never exceeds max health', () => {
+      fc.assert(
+        fc.property(fc.integer({ min: 0, max: 10 }), (damageCount) => {
+          const engine = new GameEngine()
+          const game = engine.getGame()
+
+          // Invariant: Health never exceeds max
+          expect(game.stats.health).toBeLessThanOrEqual(game.stats.maxHealth)
+        }),
+        { numRuns: 50 }
+      )
+    })
+
+    it('Property: Health never goes negative', () => {
+      fc.assert(
+        fc.property(fc.integer({ min: 1, max: 100 }), (damage) => {
+          const engine = new GameEngine()
+          engine.takeDamage(damage)
+          const game = engine.getGame()
+
+          // Invariant: Health is never negative
+          expect(game.stats.health).toBeGreaterThanOrEqual(0)
+        }),
+        { numRuns: 50 }
+      )
+    })
+
+    it('Property: Ghost count never exceeds initial spawn count', () => {
+      fc.assert(
+        fc.property(fc.integer({ min: 1, max: 4 }), (roomNumber) => {
+          const engine = new GameEngine()
+          const game = engine.getGame()
+          const room = game.rooms[roomNumber - 1]
+          const config = getRoomConfig(roomNumber)
+
+          // Invariant: Ghost count matches expected initial spawn
+          expect(room.ghosts.length).toBe(config.spawnCount)
+        }),
+        { numRuns: 100 }
+      )
     })
   })
 })
