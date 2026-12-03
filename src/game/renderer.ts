@@ -488,6 +488,7 @@ export class Renderer {
 
   /**
    * Trigger damage flash effect
+   * Red overlay that fades out over damageFlashDuration
    */
   public triggerDamageFlash(): void {
     this.visualState.damageFlashAlpha = 1.0
@@ -495,11 +496,47 @@ export class Renderer {
 
   /**
    * Trigger screen shake effect
+   * Random offset applied to canvas for 100ms with exponential decay
+   * Magnitude: 5-10px random in X and Y
    */
-  public triggerScreenShake(): void {
-    const magnitude = VISUAL_EFFECTS.screenShakeMagnitude
+  public triggerScreenShake(intensity: number = 1.0): void {
+    const magnitude = VISUAL_EFFECTS.screenShakeMagnitude * intensity
+    // Random offset between -magnitude and +magnitude
     this.visualState.screenShakeOffsetX = (Math.random() - 0.5) * magnitude * 2
     this.visualState.screenShakeOffsetY = (Math.random() - 0.5) * magnitude * 2
+  }
+
+  /**
+   * Trigger hitstop effect
+   * Freezes ghost for 50ms on weapon hit for impact feel
+   * Called from engine when ghost is hit
+   */
+  public triggerHitstop(durationMs: number = VISUAL_EFFECTS.hitstopDuration): void {
+    // Hitstop is handled via ghost freeze in engine
+    // This method reserved for future frame-skip implementation if needed
+  }
+
+  /**
+   * Increase ghost flicker intensity during attack
+   * Called from engine when ghost is attacking
+   */
+  public setGhostAttackFlicker(enabled: boolean): void {
+    // Ghost flicker intensity is modified in renderGhosts based on aiState
+    // This is automatic, but could be enhanced with intensity multiplier
+  }
+
+  /**
+   * Render visual effects (damage flash, hitstop, screen shake handled in main render)
+   */
+  private renderVisualEffects(): void {
+    const ctx = this.ctx
+
+    // Damage flash: bright red overlay that fades
+    // Fades from opaque to transparent over damageFlashDuration
+    if (this.visualState.damageFlashAlpha > 0) {
+      ctx.fillStyle = `rgba(255, 50, 50, ${this.visualState.damageFlashAlpha * 0.4})`
+      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height)
+    }
   }
 
   /**

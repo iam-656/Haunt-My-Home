@@ -12,6 +12,8 @@ import { GAME_CONFIG } from '@/utils/constants'
 import { GameEngine } from '@/game/engine'
 import { Renderer } from '@/game/renderer'
 import { AudioManager } from '@/game/audio'
+import { PerformanceMonitor, formatPerformanceStats } from '@/utils/performanceMonitor'
+import { getViewportSize, getResponsiveConfig } from '@/utils/responsiveDesign'
 import StartScreen from './StartScreen'
 import GameHUD from './GameHUD'
 import RoomCanvas from './RoomCanvas'
@@ -26,10 +28,13 @@ export default function GameContainer() {
   const [heldItem, setHeldItem] = useState<Item | null>(null)
   const [isAttacking, setIsAttacking] = useState(false)
   const [isGrabbing, setIsGrabbing] = useState(false)
+  const [performanceStats, setPerformanceStats] = useState<string>('')
+  const [viewport, setViewport] = useState(getViewportSize())
   
   const gameEngineRef = useRef<GameEngine | null>(null)
   const rendererRef = useRef<Renderer | null>(null)
   const audioManagerRef = useRef<AudioManager | null>(null)
+  const performanceMonitorRef = useRef<PerformanceMonitor | null>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const gameLoopRef = useRef<number | null>(null)
   const lastTimeRef = useRef<number>(0)
@@ -38,19 +43,37 @@ export default function GameContainer() {
   const lastAttackTimeRef = useRef<number>(0)
   const attackCooldownMs = 300
   
-  // FPS monitoring for debug logging
-  const fpsCounterRef = useRef<{ frameCount: number; lastTime: number; fps: number }>({
-    frameCount: 0,
-    lastTime: 0,
-    fps: 0,
-  })
-  
   // Debug logging helper
   const debugLog = (message: string, data?: any) => {
     if (typeof window !== 'undefined' && (window as any).__HAUNTED_HOME_DEBUG__) {
       console.log(`[Haunted Home] ${message}`, data || '')
     }
   }
+
+  // Initialize performance monitoring
+  useEffect(() => {
+    const isDebugMode = typeof window !== 'undefined' && (window as any).__HAUNTED_HOME_DEBUG__
+    performanceMonitorRef.current = new PerformanceMonitor(isDebugMode)
+  }, [])
+
+  // Handle viewport resize for responsive design
+  useEffect(() => {
+    const handleResize = () => {
+      setViewport(getViewportSize())
+      
+      // Update canvas size if game is running
+      if (canvasRef.current && gameEngineRef.current) {
+        const canvas = canvasRef.current
+        const responsive = getResponsiveConfig(getViewportSize())
+        canvas.width = responsive.canvasWidth
+        canvas.height = responsive.canvasHeight
+        debugLog('Canvas resized', { width: responsive.canvasWidth, height: responsive.canvasHeight })
+      }
+    }
+
+    window.addEventListener('resize', handleResize, { passive: true })
+    return () => window.removeEventListener('resize', handleResize)
+  }, [])
 
   // Initialize audio on first user interaction
   const initializeAudio = useCallback(async () => {
@@ -141,14 +164,15 @@ export default function GameContainer() {
         engine.startGame()
         setGameInstance(engine.getGameState())
 
-        // Create renderer
+        // Create renderer with responsive canvas sizing
         const canvas = canvasRef.current
         if (canvas) {
-          canvas.width = GAME_CONFIG.canvasWidth
-          canvas.height = GAME_CONFIG.canvasHeight
+          const responsive = getResponsiveConfig(viewport)
+          canvas.width = responsive.canvasWidth
+          canvas.height = responsive.canvasHeight
           const renderer = new Renderer(canvas)
           rendererRef.current = renderer
-          debugLog('Renderer initialized')
+          debugLog('Renderer initialized', { width: responsive.canvasWidth, height: responsive.canvasHeight })
         }
 
         debugLog('Game started on Room 1', { 
@@ -160,7 +184,7 @@ export default function GameContainer() {
         console.error('Failed to start game:', error)
       }
     },
-    [initializeAudio, setupEngineEventListeners]
+    [initializeAudio, viewport]
   )
 
   // Handle grab action with input validation
@@ -224,23 +248,26 @@ export default function GameContainer() {
     debugLog('Room changed', { room: roomNumber })
   }, [gameState])
 
-  // FPS monitoring for performance debugging
-  const updateFpsCounter = (currentTime: number) => {
-    const counter = fpsCounterRef.current
-    counter.frameCount++
-    
-    if (currentTime - counter.lastTime >= 1000) {
-      counter.fps = counter.frameCount
-      counter.frameCount = 0
-      counter.lastTime = currentTime
-      
-      if ((window as any).__HAUNTED_HOME_DEBUG__) {
-        debugLog(`FPS: ${counter.fps}`)
-      }
+  // FPS monitoring and performance tracking
+  useEffect(() => {
+    if (gameState !== 'PLAYING' || !performanceMonitorRef.current) {
+      return
     }
-  }
 
-  // Main game loop
+    // Update performance stats every 500ms for HUD display
+    const statsInterval = setInterval(() => {
+      const metrics = performanceMonitorRef.current?.getMetrics()
+      if (metrics) {
+        const isGood = performanceMonitorRef.current?.isPerformanceGood()
+        const statusColor = isGood ? '✅' : '⚠️'
+        setPerformanceStats(`${statusColor} ${formatPerformanceStats(metrics)}`)
+      }
+    }, 500)
+
+    return () => clearInterval(statsInterval)
+  }, [gameState])
+
+  // Main game loop with performance tracking
   useEffect(() => {
     if (gameState !== 'PLAYING' || !gameEngineRef.current || !rendererRef.current) {
       return
@@ -248,17 +275,20 @@ export default function GameContainer() {
 
     const engine = gameEngineRef.current
     const renderer = rendererRef.current
+    const perfMonitor = performanceMonitorRef.current
 
     const gameLoop = (currentTime: number) => {
+      if (!perfMonitor) return
+
+      // Track frame start
+      perfMonitor.frameStart()
+
       if (lastTimeRef.current === 0) {
         lastTimeRef.current = currentTime
       }
 
       const deltaTime = Math.min(currentTime - lastTimeRef.current, 100) // Cap at 100ms
       lastTimeRef.current = currentTime
-
-      // Update FPS counter
-      updateFpsCounter(currentTime)
 
       // Update game logic
       engine.update(deltaTime)
@@ -274,6 +304,9 @@ export default function GameContainer() {
 
       // Render frame
       renderer.render(updatedGameState, deltaTime)
+
+      // Track frame end for performance monitoring
+      perfMonitor.frameEnd()
 
       // Check game state transitions
       if (updatedGameState.state === 'WIN') {

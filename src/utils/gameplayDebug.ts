@@ -124,16 +124,16 @@ export class GameplayDebugger {
 }
 
 // Global debugger instance
-let debugger: GameplayDebugger | null = null
+let gameDebugger: GameplayDebugger | null = null
 
 /**
  * Get or create debugger instance
  */
 export function getDebugger(): GameplayDebugger {
-  if (!debugger) {
-    debugger = new GameplayDebugger()
+  if (!gameDebugger) {
+    gameDebugger = new GameplayDebugger()
   }
-  return debugger
+  return gameDebugger
 }
 
 /**
