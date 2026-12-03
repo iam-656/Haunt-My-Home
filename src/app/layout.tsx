@@ -14,7 +14,27 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className="bg-black text-white">{children}</body>
+      <body className="bg-black text-white">
+        {children}
+        {/* Debug Script - Setup debug tools in browser console */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              if (typeof window !== 'undefined') {
+                // Import debug setup
+                (async () => {
+                  try {
+                    const { setupDebugGlobals } = await import('./utils/gameplayDebug');
+                    setupDebugGlobals();
+                  } catch (e) {
+                    console.warn('Debug tools not available');
+                  }
+                })();
+              }
+            `,
+          }}
+        />
+      </body>
     </html>
   )
 }

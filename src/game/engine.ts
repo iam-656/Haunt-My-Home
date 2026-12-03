@@ -228,6 +228,9 @@ export class GameEngine {
       return
     }
 
+    // Update player movement based on input
+    this.updatePlayerMovement()
+
     const currentRoom = this.game.rooms[this.game.currentRoomIndex]
 
     // Update all ghosts
@@ -629,10 +632,21 @@ export class GameEngine {
    */
   public setInputState(action: keyof InputState, value: boolean): void {
     this.game.inputState[action] = value
+  }
 
-    // Handle player movement based on input state
-    const moveSpeed = calculateGhostSpeed(this.game.stats.currentRoom) * 1.5
+  /**
+   * Get current game state (read-only snapshot) - GameContainer compatible name
+   */
+  public getGameState(): Game {
+    return { ...this.game }
+  }
 
+  /**
+   * Process player movement input (called by setInputState)
+   * Updates player position based on input state
+   */
+  public updatePlayerMovement(): void {
+    const moveSpeed = 2 // px per frame
     let moveX = 0
     let moveY = 0
 
@@ -648,12 +662,5 @@ export class GameEngine {
     // Clamp to room bounds
     this.playerPositionX = Math.max(50, Math.min(GAME_CONFIG.canvasWidth - 50, this.playerPositionX))
     this.playerPositionY = Math.max(50, Math.min(GAME_CONFIG.canvasHeight - 50, this.playerPositionY))
-  }
-
-  /**
-   * Get current game state (read-only snapshot) - GameContainer compatible name
-   */
-  public getGameState(): Game {
-    return { ...this.game }
   }
 }

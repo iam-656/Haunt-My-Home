@@ -1,6 +1,7 @@
 /**
  * GameContainer - Main game wrapper component
  * Manages game lifecycle, state transitions, and UI/rendering
+ * Integrates: GameEngine + Renderer + AudioManager into cohesive gameplay loop
  */
 
 'use client'
@@ -32,23 +33,109 @@ export default function GameContainer() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const gameLoopRef = useRef<number | null>(null)
   const lastTimeRef = useRef<number>(0)
+  
+  // Input throttling for rapid clicks
+  const lastAttackTimeRef = useRef<number>(0)
+  const attackCooldownMs = 300
+  
+  // FPS monitoring for debug logging
+  const fpsCounterRef = useRef<{ frameCount: number; lastTime: number; fps: number }>({
+    frameCount: 0,
+    lastTime: 0,
+    fps: 0,
+  })
+  
+  // Debug logging helper
+  const debugLog = (message: string, data?: any) => {
+    if (typeof window !== 'undefined' && (window as any).__HAUNTED_HOME_DEBUG__) {
+      console.log(`[Haunted Home] ${message}`, data || '')
+    }
+  }
 
   // Initialize audio on first user interaction
   const initializeAudio = useCallback(async () => {
     if (audioManagerRef.current?.isInitialized) return
-    audioManagerRef.current = new AudioManager()
-    await audioManagerRef.current.initialize()
+    try {
+      audioManagerRef.current = new AudioManager()
+      await audioManagerRef.current.initialize()
+      audioManagerRef.current.playAmbient()
+      debugLog('Audio initialized and ambient started')
+    } catch (error) {
+      console.warn('Audio initialization failed (game will continue without audio):', error)
+      // Audio is optional - game continues without it
+    }
+  }, [])
+
+  // Setup event listeners to connect engine to audio
+  const setupEngineEventListeners = useCallback((engine: GameEngine) => {
+    if (!engine) return
+    
+    // Ghost detected - play whisper with spatial audio
+    engine.addEventListener('GHOST_DETECTED', ({ data }) => {
+      const currentRoom = engine.getCurrentRoom()
+      if (!currentRoom) return
+      
+      const ghost = currentRoom.ghosts.find(g => g.id === data.ghostId)
+      if (!ghost) return
+      
+      const playerPos = engine.getPlayerPosition()
+      const panValue = audioManagerRef.current?.calculatePan(ghost.position.x, playerPos.x) || 0
+      const distance = Math.hypot(ghost.position.x - playerPos.x, ghost.position.y - playerPos.y)
+      
+      audioManagerRef.current?.playWhisper(panValue, distance)
+      debugLog('Ghost detected, whisper played', { ghostId: data.ghostId, pan: panValue })
+    })
+    
+    // Item picked up
+    engine.addEventListener('ITEM_PICKED_UP', ({ data }) => {
+      audioManagerRef.current?.playSFX('pickup')
+      debugLog('Item picked up', { itemType: data.itemType })
+    })
+    
+    // Ghost killed
+    engine.addEventListener('GHOST_KILLED', ({ data }) => {
+      audioManagerRef.current?.playSFX('ghostKill')
+      rendererRef.current?.triggerScreenShake()
+      debugLog('Ghost killed', { totalKills: data.totalKills })
+    })
+    
+    // Player damaged
+    engine.addEventListener('PLAYER_DAMAGED', ({ data }) => {
+      audioManagerRef.current?.playSFX('damage')
+      rendererRef.current?.triggerDamageFlash()
+      rendererRef.current?.triggerScreenShake()
+      debugLog('Player damaged', { damage: data.damage, health: data.health })
+    })
+    
+    // Room cleared
+    engine.addEventListener('ROOM_CLEARED', ({ data }) => {
+      debugLog('Room cleared', { room: data.room })
+    })
+    
+    // Victory
+    engine.addEventListener('VICTORY', ({ data }) => {
+      debugLog('Victory!', { timeSurvived: data.timeSurvived })
+    })
+    
+    // Game over
+    engine.addEventListener('GAME_OVER', ({ data }) => {
+      debugLog('Game over', data)
+    })
   }, [])
 
   // Handle game start
   const handleStartGame = useCallback(
     async (uploadedImages?: File[]) => {
       try {
+        debugLog('Starting game with images:', uploadedImages?.length)
         await initializeAudio()
 
         // Create game engine
         const engine = new GameEngine(uploadedImages)
         gameEngineRef.current = engine
+        
+        // Wire up engine event listeners for audio reactions
+        setupEngineEventListeners(engine)
         
         // Initialize with first room
         engine.startGame()
@@ -57,52 +144,101 @@ export default function GameContainer() {
         // Create renderer
         const canvas = canvasRef.current
         if (canvas) {
+          canvas.width = GAME_CONFIG.canvasWidth
+          canvas.height = GAME_CONFIG.canvasHeight
           const renderer = new Renderer(canvas)
           rendererRef.current = renderer
+          debugLog('Renderer initialized')
         }
 
+        debugLog('Game started on Room 1', { 
+          health: engine.getGameState().stats.health,
+          ghosts: engine.getGameState().stats.ghostsRemaining 
+        })
         setGameState('PLAYING')
       } catch (error) {
         console.error('Failed to start game:', error)
       }
     },
-    [initializeAudio]
+    [initializeAudio, setupEngineEventListeners]
   )
 
-  // Handle grab action
+  // Handle grab action with input validation
   const handleGrab = useCallback(() => {
-    if (!gameEngineRef.current) return
+    if (!gameEngineRef.current || gameState !== 'PLAYING') return
+    
+    // Don't grab if already holding a weapon (prevent spam)
+    if (heldItem && heldItem.type !== 'prop') return
     
     setIsGrabbing(true)
     const item = gameEngineRef.current.grabNearestItem()
     if (item) {
       setHeldItem(item)
       audioManagerRef.current?.playSFX('pickup')
+      debugLog('Item grabbed', { itemType: item.type })
     }
     
     // Reset grabbing state after animation
     setTimeout(() => setIsGrabbing(false), 300)
-  }, [])
+  }, [heldItem, gameState])
 
-  // Handle attack action
+  // Handle attack action with input throttling
   const handleAttack = useCallback(() => {
-    if (!gameEngineRef.current || !heldItem) return
+    if (!gameEngineRef.current || !heldItem || gameState !== 'PLAYING') return
+    
+    const now = Date.now()
+    // Throttle attack input to prevent spam
+    if (now - lastAttackTimeRef.current < attackCooldownMs) return
+    lastAttackTimeRef.current = now
     
     setIsAttacking(true)
     const weaponType = heldItem.type === 'prop' ? 'knife' : heldItem.type
-    gameEngineRef.current.attack(weaponType as any)
-    audioManagerRef.current?.playSFX('swing')
+    const result = gameEngineRef.current.attack(weaponType as any)
+    
+    if (result.hit) {
+      audioManagerRef.current?.playSFX('hit')
+      rendererRef.current?.triggerScreenShake()
+      rendererRef.current?.triggerHandAttackAnimation()
+      debugLog('Attack hit', { ghostsHit: result.ghostsHit.length, damage: result.damage })
+    } else {
+      audioManagerRef.current?.playSFX('swing')
+      debugLog('Attack missed')
+    }
     
     // Reset attacking state after animation
-    setTimeout(() => setIsAttacking(false), 400)
-  }, [heldItem])
+    setTimeout(() => setIsAttacking(false), 300)
+  }, [heldItem, gameState])
 
-  // Handle room change
+  // Handle room change with validation
   const handleRoomChange = useCallback((roomNumber: number) => {
-    if (!gameEngineRef.current) return
+    if (!gameEngineRef.current || gameState !== 'PLAYING') return
+    
+    if (roomNumber < 1 || roomNumber > GAME_CONFIG.roomCount) {
+      console.warn('Invalid room number:', roomNumber)
+      return
+    }
+    
     gameEngineRef.current.changeRoom(roomNumber)
     setGameInstance(gameEngineRef.current.getGameState())
-  }, [])
+    setHeldItem(null)
+    debugLog('Room changed', { room: roomNumber })
+  }, [gameState])
+
+  // FPS monitoring for performance debugging
+  const updateFpsCounter = (currentTime: number) => {
+    const counter = fpsCounterRef.current
+    counter.frameCount++
+    
+    if (currentTime - counter.lastTime >= 1000) {
+      counter.fps = counter.frameCount
+      counter.frameCount = 0
+      counter.lastTime = currentTime
+      
+      if ((window as any).__HAUNTED_HOME_DEBUG__) {
+        debugLog(`FPS: ${counter.fps}`)
+      }
+    }
+  }
 
   // Main game loop
   useEffect(() => {
@@ -121,6 +257,9 @@ export default function GameContainer() {
       const deltaTime = Math.min(currentTime - lastTimeRef.current, 100) // Cap at 100ms
       lastTimeRef.current = currentTime
 
+      // Update FPS counter
+      updateFpsCounter(currentTime)
+
       // Update game logic
       engine.update(deltaTime)
 
@@ -138,8 +277,10 @@ export default function GameContainer() {
 
       // Check game state transitions
       if (updatedGameState.state === 'WIN') {
+        debugLog('Victory state reached')
         setGameState('WIN')
       } else if (updatedGameState.state === 'LOSE') {
+        debugLog('Game over state reached')
         setGameState('LOSE')
       } else {
         gameLoopRef.current = requestAnimationFrame(gameLoop)
@@ -156,16 +297,18 @@ export default function GameContainer() {
     }
   }, [gameState])
 
-  // Input handling
+  // Input handling with validation
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (!gameEngineRef.current) return
+      if (!gameEngineRef.current || gameState !== 'PLAYING') return
 
       switch (e.key.toLowerCase()) {
         case 'e':
+          e.preventDefault()
           handleGrab()
           break
         case ' ':
+          e.preventDefault()
           handleAttack()
           break
         case 'w':
@@ -188,7 +331,7 @@ export default function GameContainer() {
     }
 
     const handleKeyUp = (e: KeyboardEvent) => {
-      if (!gameEngineRef.current) return
+      if (!gameEngineRef.current || gameState !== 'PLAYING') return
 
       switch (e.key.toLowerCase()) {
         case 'w':
@@ -224,13 +367,13 @@ export default function GameContainer() {
     if (gameState === 'PLAYING') {
       window.addEventListener('keydown', handleKeyDown)
       window.addEventListener('keyup', handleKeyUp)
-      window.addEventListener('click', handleMouseClick)
+      canvasRef.current?.addEventListener('click', handleMouseClick)
     }
 
     return () => {
       window.removeEventListener('keydown', handleKeyDown)
       window.removeEventListener('keyup', handleKeyUp)
-      window.removeEventListener('click', handleMouseClick)
+      canvasRef.current?.removeEventListener('click', handleMouseClick)
     }
   }, [gameState, heldItem, handleGrab, handleAttack])
 
@@ -240,20 +383,49 @@ export default function GameContainer() {
       if (gameLoopRef.current) {
         cancelAnimationFrame(gameLoopRef.current)
       }
+      if (audioManagerRef.current) {
+        audioManagerRef.current.stopAmbient()
+        audioManagerRef.current.dispose()
+      }
+      debugLog('Component unmounted, resources cleaned up')
     }
   }, [])
 
+  // Handle window resize for responsive canvas
+  useEffect(() => {
+    const handleResize = () => {
+      const canvas = canvasRef.current
+      if (!canvas || !rendererRef.current) return
+      
+      // Keep canvas at game resolution but scale in CSS
+      canvas.style.width = `${Math.min(window.innerWidth, GAME_CONFIG.canvasWidth)}px`
+      canvas.style.height = `auto`
+    }
+
+    window.addEventListener('resize', handleResize)
+    return () => window.removeEventListener('resize', handleResize)
+  }, [])
+
   const handleRestart = useCallback(() => {
+    // Stop audio
+    audioManagerRef.current?.stopAmbient()
+    
+    // Clean up refs
     gameEngineRef.current = null
     rendererRef.current = null
     lastTimeRef.current = 0
+    lastAttackTimeRef.current = 0
+    
+    // Reset state
     setGameInstance(null)
     setHeldItem(null)
     setGameState('START')
+    
+    debugLog('Game restarted')
   }, [])
 
   return (
-    <div className="w-full h-screen bg-black overflow-hidden">
+    <div className="w-full h-screen bg-black overflow-hidden flex flex-col items-center justify-center">
       {gameState === 'START' && (
         <StartScreen onStart={handleStartGame} />
       )}
