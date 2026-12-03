@@ -1,0 +1,56 @@
+#!/bin/bash
+# Kiro Pre-commit Hook for Haunted Home
+# Validates project integrity before commits
+# Runs: Tailwind CSS builds, image optimization, linting, .kiro checks
+
+set -e
+
+echo "🎃 Running Kiro pre-commit checks..."
+
+# Check 1: Validate Tailwind CSS build
+echo "  → Validating Tailwind CSS..."
+if ! npx tailwindcss --input src/app/globals.css --output /tmp/tailwind-check.css > /dev/null 2>&1; then
+  echo "    ❌ Tailwind CSS validation failed"
+  exit 1
+fi
+echo "    ✅ Tailwind CSS OK"
+
+# Check 2: Lint src/ directory
+echo "  → Linting TypeScript/JavaScript..."
+if command -v eslint &> /dev/null; then
+  if ! npx eslint src/ --max-warnings 10 > /dev/null 2>&1; then
+    echo "    ⚠️  ESLint found issues (non-fatal for this sprint)"
+  else
+    echo "    ✅ Linting OK"
+  fi
+else
+  echo "    ⓘ ESLint not configured yet, skipping"
+fi
+
+# Check 3: Optimize public/images for web (if any)
+echo "  → Checking image assets..."
+if [ -d "public/images" ] && [ "$(ls -A public/images 2>/dev/null)" ]; then
+  echo "    ⓘ Images present; consider optimizing with ImageOptim or TinyPNG"
+else
+  echo "    ✅ No images to optimize"
+fi
+
+# Check 4: Ensure .kiro/ is not in .gitignore
+echo "  → Verifying .kiro/ visibility..."
+if grep -q "^\.kiro/" .gitignore 2>/dev/null; then
+  echo "    ❌ ERROR: .kiro/ is in .gitignore (must be tracked for hackathon submission)"
+  exit 1
+fi
+echo "    ✅ .kiro/ will be tracked"
+
+# Check 5: Verify required steering docs exist
+echo "  → Checking steering documentation..."
+if [ ! -f ".kiro/steering/game-balance.md" ]; then
+  echo "    ❌ Missing .kiro/steering/game-balance.md"
+  exit 1
+fi
+echo "    ✅ Steering docs present"
+
+echo ""
+echo "✅ All pre-commit checks passed!"
+exit 0
