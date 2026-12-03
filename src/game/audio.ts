@@ -511,6 +511,12 @@ export class AudioManager {
     }
   }
 
+  /**
+   * Cleanup: Stop all audio and close context
+   */
+  public dispose(): void {
+    this.stopAmbient()
+
     // Stop all active audio nodes
     this.activeAudioNodes.forEach((node) => {
       try {
@@ -531,11 +537,11 @@ export class AudioManager {
     }
 
     // Close audio context
-    if (this.audioContext) {
+    if (this.audioContext && this.audioContext.state !== 'closed') {
       this.audioContext.close()
     }
 
-    this.isInitialized = false
+    this._isInitialized = false
     this.audioContext = null
     this.masterGain = null
     this.audioBuffers.clear()
