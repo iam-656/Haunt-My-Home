@@ -25,7 +25,7 @@ export class AudioManager {
   private _isInitialized: boolean = false
   private audioBuffers: Map<string, AudioBuffer> = new Map()
   private masterGain: GainNode | null = null
-  private ambientSource: AudioBufferSource | OscillatorNode | null = null
+  private ambientSource: AudioBufferSourceNode | OscillatorNode | null = null
   private whisperTimeout: NodeJS.Timeout | null = null
   private activeAudioNodes: Set<AudioNode> = new Set()
   private maxConcurrentSounds: number = 16
@@ -83,17 +83,19 @@ export class AudioManager {
         return
       }
 
-      this.audioContext = new AudioContextClass()
+      const context: AudioContext = new AudioContextClass()
+      this.audioContext = context
 
       // Resume context if suspended (some browsers require explicit resume)
-      if (this.audioContext.state === 'suspended') {
-        await this.audioContext.resume()
+      if (context.state === 'suspended') {
+        await context.resume()
       }
 
       // Create master gain node
-      this.masterGain = this.audioContext.createGain()
-      this.masterGain.gain.value = this.config.masterVolume
-      this.masterGain.connect(this.audioContext.destination)
+      const masterGain = context.createGain()
+      masterGain.gain.value = this.config.masterVolume
+      masterGain.connect(context.destination)
+      this.masterGain = masterGain
 
       this._isInitialized = true
       console.log('Audio context initialized successfully')
@@ -420,36 +422,6 @@ export class AudioManager {
    */
   public getContextState(): string {
     return this.audioContext?.state ?? 'not-initialized'
-  }
-
-  /**
-   * Cleanup: Stop all audio and close context
-   */
-  public dispose(): void {
-    this.stopAmbient()
-
-    // Stop all active audio nodes
-    this.activeAudioNodes.forEach((node) => {
-      try {
-        if (node instanceof OscillatorNode) {
-          node.stop()
-        } else if (node instanceof AudioBufferSourceNode) {
-          node.stop()
-        }
-      } catch (error) {
-        // Node already stopped
-      }
-    })
-
-    this.activeAudioNodes.clear()
-
-    if (this.whisperTimeout) {
-      clearTimeout(this.whisperTimeout)
-    }
-
-    if (this.audioContext && this.audioContext.state !== 'closed') {
-      this.audioContext.close()
-    }
   }
 
   /**

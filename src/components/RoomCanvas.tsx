@@ -6,6 +6,7 @@
 'use client'
 
 import { forwardRef, useEffect, useRef } from 'react'
+import { GAME_CONFIG } from '@/utils/constants'
 
 interface RoomCanvasProps {}
 
@@ -21,10 +22,10 @@ const RoomCanvas = forwardRef<HTMLCanvasElement, RoomCanvasProps>(
       const ctx = canvas.getContext('2d')
       if (!ctx) return
 
-      // Set canvas size to full viewport
+      // Canvas keeps the game resolution; CSS letterboxes it to the window (object-fit: contain)
       const resizeCanvas = () => {
-        canvas.width = window.innerWidth
-        canvas.height = window.innerHeight
+        canvas.width = GAME_CONFIG.canvasWidth
+        canvas.height = GAME_CONFIG.canvasHeight
       }
 
       resizeCanvas()
@@ -62,7 +63,7 @@ const RoomCanvas = forwardRef<HTMLCanvasElement, RoomCanvasProps>(
       <canvas
         ref={canvasRef}
         className="fixed top-0 left-0 w-full h-full"
-        style={{ cursor: 'crosshair' }}
+        style={{ cursor: 'crosshair', objectFit: 'contain' }}
       />
     )
   }

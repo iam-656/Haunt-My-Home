@@ -4,11 +4,15 @@
 
 'use client'
 
+import type { GameStats } from '@/game/types'
+import { formatDuration } from '@/utils/formatDuration'
+
 interface GameOverProps {
   onRestart: () => void
+  stats: GameStats
 }
 
-export default function GameOver({ onRestart }: GameOverProps) {
+export default function GameOver({ onRestart, stats }: GameOverProps) {
   return (
     <div className="flex items-center justify-center w-full h-full bg-gradient-to-br from-red-900 via-black to-red-950 overflow-hidden relative">
       {/* Animated background elements */}
@@ -38,24 +42,27 @@ export default function GameOver({ onRestart }: GameOverProps) {
             <div>
               <div className="text-3xl mb-2">👻</div>
               <div className="text-xs text-gray-400">Ghosts Remaining</div>
-              <div className="text-2xl font-bold text-red-400">12</div>
+              <div className="text-2xl font-bold text-red-400">{stats.ghostsRemaining}</div>
             </div>
             <div>
               <div className="text-3xl mb-2">⏱️</div>
               <div className="text-xs text-gray-400">Time Survived</div>
-              <div className="text-2xl font-bold text-cyan-400">3:45</div>
+              <div className="text-2xl font-bold text-cyan-400">{formatDuration(stats.timeSurvived)}</div>
             </div>
             <div>
               <div className="text-3xl mb-2">🏚️</div>
               <div className="text-xs text-gray-400">Room Reached</div>
-              <div className="text-2xl font-bold text-yellow-400">2 / 4</div>
+              <div className="text-2xl font-bold text-yellow-400">{stats.currentRoom} / {stats.totalRooms}</div>
             </div>
           </div>
         </div>
 
         {/* Killed Count */}
         <div className="mb-12 text-lg text-gray-300">
-          <span className="text-orange-400 font-bold">24 ghosts</span> defeated before the end
+          <span className="text-orange-400 font-bold">
+            {stats.totalGhostsKilled} {stats.totalGhostsKilled === 1 ? 'ghost' : 'ghosts'}
+          </span>{' '}
+          defeated before the end
         </div>
 
         {/* Action Buttons */}

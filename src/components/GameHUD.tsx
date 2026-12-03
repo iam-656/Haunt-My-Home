@@ -20,7 +20,7 @@ export default function GameHUD({ gameInstance }: GameHUDProps) {
   const isCritical = stats.health < 10
 
   return (
-    <div className="fixed top-0 left-0 right-0 z-50 p-4 pointer-events-none">
+    <div data-testid="game-hud" className="fixed top-0 left-0 right-0 z-50 p-4 pointer-events-none">
       {/* Main HUD Container */}
       <div className="max-w-6xl mx-auto bg-black/70 backdrop-blur-md border border-red-600/40 rounded-lg p-5 shadow-2xl">
         {/* Top Row: Health and Ghost Count */}

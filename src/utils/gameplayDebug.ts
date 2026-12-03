@@ -297,12 +297,11 @@ export async function runStateConsistencyTest(frameCount: number = 300): Promise
     }
 
     // Verify ghost health
-    room.ghosts.forEach((ghost) => {
-      if (ghost.health < 0 || ghost.health > ghost.maxHealth) {
-        console.error(`❌ Invalid ghost health: ${ghost.health}`)
-        return false
-      }
-    })
+    const invalidGhost = room.ghosts.find((ghost) => ghost.health < 0 || ghost.health > ghost.maxHealth)
+    if (invalidGhost) {
+      console.error(`❌ Invalid ghost health: ${invalidGhost.health}`)
+      return false
+    }
 
     // Verify player position
     const pos = engine.getPlayerPosition()
@@ -322,21 +321,22 @@ export async function runStateConsistencyTest(frameCount: number = 300): Promise
 export function setupDebugGlobals(): void {
   if (typeof window === 'undefined') return
 
-  (window as any).__HAUNTED_HOME_DEBUG__ = false
-  
-  (window as any).__HAUNTED_HOME_PERFTEST__ = async (frames: number = 300) => {
+  const debugWindow = window as any
+  debugWindow.__HAUNTED_HOME_DEBUG__ = false
+
+  debugWindow.__HAUNTED_HOME_PERFTEST__ = async (frames: number = 300) => {
     return runPerformanceTest(frames)
   }
 
-  (window as any).__HAUNTED_HOME_GAMETEST__ = async () => {
+  debugWindow.__HAUNTED_HOME_GAMETEST__ = async () => {
     return runGameplayTest()
   }
 
-  (window as any).__HAUNTED_HOME_CONSISTENCY__ = async (frames: number = 300) => {
+  debugWindow.__HAUNTED_HOME_CONSISTENCY__ = async (frames: number = 300) => {
     return runStateConsistencyTest(frames)
   }
 
-  (window as any).__HAUNTED_HOME_GET_DEBUGGER__ = () => {
+  debugWindow.__HAUNTED_HOME_GET_DEBUGGER__ = () => {
     return getDebugger()
   }
 

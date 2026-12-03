@@ -326,39 +326,42 @@ describe('Gameplay Loop Integration', () => {
   describe('Event System', () => {
     it('should allow registering and removing event listeners', () => {
       const mockListener = jest.fn()
-      
       engine.addEventListener('GHOST_KILLED', mockListener)
-      
+
       const room = engine.getCurrentRoom()
+      const player = engine.getPlayerPosition()
+
+      // Kill through a real attack: the engine emits GHOST_KILLED from attack()
       const ghost = room.ghosts[0]
-      ghost.health = 0
-      
-      engine.update(16)
-      
+      ghost.position = { x: player.x + 10, y: player.y }
+      ghost.health = 1
+      engine.attack('knife')
+
       expect(mockListener).toHaveBeenCalled()
-      
-      // Remove listener
+
+      // Remove listener, then kill another ghost: the removed listener must not fire
       engine.removeEventListener('GHOST_KILLED', mockListener)
-      ghost.health = -1 // Shouldn't trigger again
-      engine.update(16)
-      
-      // Should still have been called only once
+      const second = room.ghosts[1]
+      second.position = { x: player.x + 10, y: player.y }
+      second.health = 1
+      engine.attack('knife')
+
       expect(mockListener).toHaveBeenCalledTimes(1)
     })
 
     it('should support multiple listeners for same event', () => {
       const listener1 = jest.fn()
       const listener2 = jest.fn()
-      
       engine.addEventListener('GHOST_KILLED', listener1)
       engine.addEventListener('GHOST_KILLED', listener2)
-      
+
       const room = engine.getCurrentRoom()
+      const player = engine.getPlayerPosition()
       const ghost = room.ghosts[0]
-      ghost.health = 0
-      
-      engine.update(16)
-      
+      ghost.position = { x: player.x + 10, y: player.y }
+      ghost.health = 1
+      engine.attack('knife')
+
       expect(listener1).toHaveBeenCalled()
       expect(listener2).toHaveBeenCalled()
     })

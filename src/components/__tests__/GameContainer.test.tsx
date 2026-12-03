@@ -14,6 +14,9 @@ jest.mock('@/game/renderer', () => {
       initialize: jest.fn(),
       render: jest.fn(),
       dispose: jest.fn(),
+      triggerScreenShake: jest.fn(),
+      triggerDamageFlash: jest.fn(),
+      triggerHandAttackAnimation: jest.fn(),
     })),
   }
 })
@@ -26,6 +29,8 @@ jest.mock('@/game/audio', () => {
       playAmbient: jest.fn(),
       playSFX: jest.fn(),
       playWhisper: jest.fn(),
+      calculatePan: jest.fn(() => 0),
+      stopAmbient: jest.fn(),
       dispose: jest.fn(),
     })),
   }
@@ -108,8 +113,8 @@ describe('GameContainer Component', () => {
       await userEvent.click(demoButton)
 
       await waitFor(() => {
-        const ghostCount = screen.queryByText(/Ghosts:/i)
-        expect(ghostCount).toBeInTheDocument()
+        // The HUD shows a "GHOSTS" label with the live count beside it
+        expect(screen.queryAllByText(/Ghosts/i).length).toBeGreaterThan(0)
       }, { timeout: 1000 })
     })
 
@@ -120,8 +125,8 @@ describe('GameContainer Component', () => {
       await userEvent.click(demoButton)
 
       await waitFor(() => {
-        const roomIndicator = screen.queryByText(/Room/i)
-        expect(roomIndicator).toBeInTheDocument()
+        // "Room" appears in several HUD elements, so check that at least one is present
+        expect(screen.queryAllByText(/Room/i).length).toBeGreaterThan(0)
       }, { timeout: 1000 })
     })
   })
@@ -176,16 +181,18 @@ describe('GameContainer Component', () => {
   })
 
   describe('Item Display', () => {
-    it('should show held item when item is grabbed', async () => {
+    it('should not show the hand overlay before anything is grabbed', async () => {
       const { container } = render(<GameContainer />)
-      
+
       const demoButton = screen.getByText(/Play Demo/i)
       await userEvent.click(demoButton)
 
       await waitFor(() => {
-        const itemDisplay = container.querySelector('[data-testid="item-display"]')
-        expect(itemDisplay).toBeInTheDocument()
+        expect(container.querySelector('[data-testid="game-hud"]')).toBeInTheDocument()
       }, { timeout: 1000 })
+
+      // ItemDisplay renders nothing while the player has no item in hand
+      expect(container.querySelector('[data-testid="item-display"]')).toBeNull()
     })
   })
 

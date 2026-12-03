@@ -425,6 +425,8 @@ export class GameEngine {
    * Reduce player health and trigger game over if needed
    */
   public takeDamage(amount: number): void {
+    // Damage only lowers health. A negative amount must not heal past max health.
+    if (amount <= 0) return
     this.game.stats.health = Math.max(0, this.game.stats.health - amount)
   }
 

@@ -76,8 +76,9 @@ export class PerformanceMonitor {
     }
 
     // Update memory usage if available
-    if (performance.memory) {
-      this.metrics.memoryUsage = performance.memory.usedJSHeapSize / 1024 / 1024 // MB
+    const memory = (performance as any).memory
+    if (memory) {
+      this.metrics.memoryUsage = memory.usedJSHeapSize / 1024 / 1024 // MB
     }
   }
 

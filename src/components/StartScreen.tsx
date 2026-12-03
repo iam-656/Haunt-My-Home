@@ -84,7 +84,7 @@ export default function StartScreen({ onStart }: StartScreenProps) {
         </p>
 
         <p className="text-sm text-gray-400 mb-12">
-          Survive 4 rooms of increasing terror. Grab weapons, defeat ghosts, don't get caught.
+          Survive 4 rooms of increasing terror. Grab weapons, defeat ghosts, don&apos;t get caught.
         </p>
 
         {/* Error Message */}

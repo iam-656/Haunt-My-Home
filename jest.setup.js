@@ -4,9 +4,21 @@ import '@testing-library/jest-dom'
 // Global test timeout
 jest.setTimeout(10000)
 
+// Any canvas method a test does not list explicitly becomes a no-op jest.fn,
+// so drawing code (for example sample-room generation) runs without errors.
+function withFallbackMethods(target) {
+  return new Proxy(target, {
+    get(obj, prop) {
+      if (prop in obj || typeof prop === "symbol" || prop === "then") return obj[prop]
+      obj[prop] = jest.fn()
+      return obj[prop]
+    },
+  })
+}
+
 // Mock Canvas context if needed
 if (typeof HTMLCanvasElement !== 'undefined') {
-  HTMLCanvasElement.prototype.getContext = jest.fn(() => ({
+  HTMLCanvasElement.prototype.getContext = jest.fn(() => withFallbackMethods({
     fillStyle: '',
     strokeStyle: '',
     lineWidth: 0,
@@ -38,7 +50,7 @@ if (typeof HTMLCanvasElement !== 'undefined') {
     clearRect: jest.fn(),
     isPointInPath: jest.fn(() => false),
     isPointInStroke: jest.fn(() => false),
-  })) as any
+  }))
 }
 
 // Mock Web Audio API
@@ -81,7 +93,48 @@ class MockAudioContext {
 }
 
 if (typeof window !== 'undefined') {
-  ;(window as any).AudioContext = MockAudioContext
-  ;(window as any).webkitAudioContext = MockAudioContext
+  ;window.AudioContext = MockAudioContext
+  ;window.webkitAudioContext = MockAudioContext
 }
 
+
+// jsdom has no canvas or image decoding. Stub the pieces the room loader needs so
+// Play Demo (sample rooms via toDataURL) and photo loading (Image + object URLs)
+// resolve in component tests instead of hanging or throwing.
+if (typeof HTMLCanvasElement !== 'undefined') {
+  HTMLCanvasElement.prototype.toDataURL = function () {
+    return 'data:image/png;base64,iVBORw0KGgo='
+  }
+}
+
+class MockImage {
+  constructor() {
+    this.naturalWidth = 1920
+    this.naturalHeight = 1080
+    this.width = 1920
+    this.height = 1080
+    this.onload = null
+    this.onerror = null
+    this._src = ''
+  }
+
+  set src(value) {
+    this._src = value
+    setTimeout(() => {
+      if (this.onload) this.onload()
+    }, 0)
+  }
+
+  get src() {
+    return this._src
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.Image = MockImage
+}
+
+if (typeof URL !== 'undefined') {
+  if (!URL.createObjectURL) URL.createObjectURL = () => 'blob:mock-object-url'
+  if (!URL.revokeObjectURL) URL.revokeObjectURL = () => {}
+}

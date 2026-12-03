@@ -4,11 +4,15 @@
 
 'use client'
 
+import type { GameStats } from '@/game/types'
+import { formatDuration } from '@/utils/formatDuration'
+
 interface VictoryScreenProps {
   onRestart: () => void
+  stats: GameStats
 }
 
-export default function VictoryScreen({ onRestart }: VictoryScreenProps) {
+export default function VictoryScreen({ onRestart, stats }: VictoryScreenProps) {
   return (
     <div className="flex items-center justify-center w-full h-full bg-gradient-to-br from-purple-900 via-black to-purple-950 overflow-hidden relative">
       {/* Animated background elements */}
@@ -38,17 +42,17 @@ export default function VictoryScreen({ onRestart }: VictoryScreenProps) {
             <div>
               <div className="text-3xl mb-2">👻</div>
               <div className="text-xs text-gray-400">Ghosts Defeated</div>
-              <div className="text-2xl font-bold text-red-400">40</div>
+              <div className="text-2xl font-bold text-red-400">{stats.totalGhostsKilled}</div>
             </div>
             <div>
               <div className="text-3xl mb-2">⏱️</div>
               <div className="text-xs text-gray-400">Time Survived</div>
-              <div className="text-2xl font-bold text-cyan-400">12:34</div>
+              <div className="text-2xl font-bold text-cyan-400">{formatDuration(stats.timeSurvived)}</div>
             </div>
             <div>
               <div className="text-3xl mb-2">🏆</div>
-              <div className="text-xs text-gray-400">Difficulty</div>
-              <div className="text-2xl font-bold text-yellow-400">Hard</div>
+              <div className="text-xs text-gray-400">Rooms Cleared</div>
+              <div className="text-2xl font-bold text-yellow-400">{stats.currentRoom} / {stats.totalRooms}</div>
             </div>
           </div>
         </div>

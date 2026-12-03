@@ -12,8 +12,11 @@ import { GAME_CONFIG } from '@/utils/constants'
 import { GameEngine } from '@/game/engine'
 import { Renderer } from '@/game/renderer'
 import { AudioManager } from '@/game/audio'
-import { PerformanceMonitor, formatPerformanceStats } from '@/utils/performanceMonitor'
-import { getViewportSize, getResponsiveConfig } from '@/utils/responsiveDesign'
+import { PerformanceMonitor } from '@/utils/performanceMonitor'
+import { setupDebugGlobals } from '@/utils/gameplayDebug'
+import { buildRoomImages, RoomImageSource } from '@/utils/roomImageLoader'
+import { generateSampleRoomImage } from '@/utils/sampleRoomGenerator'
+import { getViewportSize } from '@/utils/responsiveDesign'
 import StartScreen from './StartScreen'
 import GameHUD from './GameHUD'
 import RoomCanvas from './RoomCanvas'
@@ -28,7 +31,6 @@ export default function GameContainer() {
   const [heldItem, setHeldItem] = useState<Item | null>(null)
   const [isAttacking, setIsAttacking] = useState(false)
   const [isGrabbing, setIsGrabbing] = useState(false)
-  const [performanceStats, setPerformanceStats] = useState<string>('')
   const [viewport, setViewport] = useState(getViewportSize())
   
   const gameEngineRef = useRef<GameEngine | null>(null)
@@ -50,10 +52,11 @@ export default function GameContainer() {
     }
   }
 
-  // Initialize performance monitoring
+  // Initialize performance monitoring and browser debug helpers (client only)
   useEffect(() => {
     const isDebugMode = typeof window !== 'undefined' && (window as any).__HAUNTED_HOME_DEBUG__
     performanceMonitorRef.current = new PerformanceMonitor(isDebugMode)
+    setupDebugGlobals()
   }, [])
 
   // Handle viewport resize for responsive design
@@ -61,14 +64,6 @@ export default function GameContainer() {
     const handleResize = () => {
       setViewport(getViewportSize())
       
-      // Update canvas size if game is running
-      if (canvasRef.current && gameEngineRef.current) {
-        const canvas = canvasRef.current
-        const responsive = getResponsiveConfig(getViewportSize())
-        canvas.width = responsive.canvasWidth
-        canvas.height = responsive.canvasHeight
-        debugLog('Canvas resized', { width: responsive.canvasWidth, height: responsive.canvasHeight })
-      }
     }
 
     window.addEventListener('resize', handleResize, { passive: true })
@@ -153,8 +148,14 @@ export default function GameContainer() {
         debugLog('Starting game with images:', uploadedImages?.length)
         await initializeAudio()
 
+        // Uploaded photos, or the sample rooms when the player picked "Play Demo"
+        const sources: RoomImageSource[] = uploadedImages?.length
+          ? uploadedImages
+          : Array.from({ length: GAME_CONFIG.roomCount }, (_, i) => generateSampleRoomImage(i + 1))
+        const roomImages = await buildRoomImages(sources, GAME_CONFIG.roomCount)
+
         // Create game engine
-        const engine = new GameEngine(uploadedImages)
+        const engine = new GameEngine(roomImages)
         gameEngineRef.current = engine
         
         // Wire up engine event listeners for audio reactions
@@ -163,17 +164,6 @@ export default function GameContainer() {
         // Initialize with first room
         engine.startGame()
         setGameInstance(engine.getGameState())
-
-        // Create renderer with responsive canvas sizing
-        const canvas = canvasRef.current
-        if (canvas) {
-          const responsive = getResponsiveConfig(viewport)
-          canvas.width = responsive.canvasWidth
-          canvas.height = responsive.canvasHeight
-          const renderer = new Renderer(canvas)
-          rendererRef.current = renderer
-          debugLog('Renderer initialized', { width: responsive.canvasWidth, height: responsive.canvasHeight })
-        }
 
         debugLog('Game started on Room 1', { 
           health: engine.getGameState().stats.health,
@@ -184,7 +174,7 @@ export default function GameContainer() {
         console.error('Failed to start game:', error)
       }
     },
-    [initializeAudio, viewport]
+    [initializeAudio, setupEngineEventListeners]
   )
 
   // Handle grab action with input validation
@@ -248,24 +238,19 @@ export default function GameContainer() {
     debugLog('Room changed', { room: roomNumber })
   }, [gameState])
 
-  // FPS monitoring and performance tracking
+  // Create the renderer once the PLAYING canvas has mounted. The canvas does not
+  // exist during START, so the renderer cannot be created in handleStartGame.
+  // This effect is declared before the game loop so it runs first in the same commit.
   useEffect(() => {
-    if (gameState !== 'PLAYING' || !performanceMonitorRef.current) {
-      return
-    }
+    const canvas = canvasRef.current
+    if (gameState !== 'PLAYING' || rendererRef.current || !canvas) return
 
-    // Update performance stats every 500ms for HUD display
-    const statsInterval = setInterval(() => {
-      const metrics = performanceMonitorRef.current?.getMetrics()
-      if (metrics) {
-        const isGood = performanceMonitorRef.current?.isPerformanceGood()
-        const statusColor = isGood ? '✅' : '⚠️'
-        setPerformanceStats(`${statusColor} ${formatPerformanceStats(metrics)}`)
-      }
-    }, 500)
-
-    return () => clearInterval(statsInterval)
-  }, [gameState])
+    // The engine works in GAME_CONFIG coordinates. The canvas keeps that resolution and CSS letterboxes it.
+    canvas.width = GAME_CONFIG.canvasWidth
+    canvas.height = GAME_CONFIG.canvasHeight
+    rendererRef.current = new Renderer(canvas)
+    debugLog('Renderer initialized', { width: GAME_CONFIG.canvasWidth, height: GAME_CONFIG.canvasHeight })
+  }, [gameState, viewport])
 
   // Main game loop with performance tracking
   useEffect(() => {
@@ -386,7 +371,7 @@ export default function GameContainer() {
       }
     }
 
-    const handleMouseClick = (e: MouseEvent) => {
+    const handleMouseClick = () => {
       if (gameState !== 'PLAYING') return
       
       // Prioritize attack over grab
@@ -397,16 +382,18 @@ export default function GameContainer() {
       }
     }
 
+    const canvas = canvasRef.current
+
     if (gameState === 'PLAYING') {
       window.addEventListener('keydown', handleKeyDown)
       window.addEventListener('keyup', handleKeyUp)
-      canvasRef.current?.addEventListener('click', handleMouseClick)
+      canvas?.addEventListener('click', handleMouseClick)
     }
 
     return () => {
       window.removeEventListener('keydown', handleKeyDown)
       window.removeEventListener('keyup', handleKeyUp)
-      canvasRef.current?.removeEventListener('click', handleMouseClick)
+      canvas?.removeEventListener('click', handleMouseClick)
     }
   }, [gameState, heldItem, handleGrab, handleAttack])
 
@@ -422,21 +409,6 @@ export default function GameContainer() {
       }
       debugLog('Component unmounted, resources cleaned up')
     }
-  }, [])
-
-  // Handle window resize for responsive canvas
-  useEffect(() => {
-    const handleResize = () => {
-      const canvas = canvasRef.current
-      if (!canvas || !rendererRef.current) return
-      
-      // Keep canvas at game resolution but scale in CSS
-      canvas.style.width = `${Math.min(window.innerWidth, GAME_CONFIG.canvasWidth)}px`
-      canvas.style.height = `auto`
-    }
-
-    window.addEventListener('resize', handleResize)
-    return () => window.removeEventListener('resize', handleResize)
   }, [])
 
   const handleRestart = useCallback(() => {
@@ -479,12 +451,12 @@ export default function GameContainer() {
         </div>
       )}
 
-      {gameState === 'LOSE' && (
-        <GameOver onRestart={handleRestart} />
+      {gameState === 'LOSE' && gameInstance && (
+        <GameOver onRestart={handleRestart} stats={gameInstance.stats} />
       )}
 
-      {gameState === 'WIN' && (
-        <VictoryScreen onRestart={handleRestart} />
+      {gameState === 'WIN' && gameInstance && (
+        <VictoryScreen onRestart={handleRestart} stats={gameInstance.stats} />
       )}
     </div>
   )

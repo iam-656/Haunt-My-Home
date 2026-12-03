@@ -19,6 +19,12 @@ export class Renderer {
   private ctx: CanvasRenderingContext2D
   private cachedRoomImage: HTMLCanvasElement | null = null
   private cachedRoomImageData: ImageData | string | null = null
+  private imageDataCanvases = new WeakMap<ImageData, HTMLCanvasElement>()
+  // Pre-rendered blurred ghost sprite (ctx.filter per frame is very expensive)
+  private ghostSprite: HTMLCanvasElement | null = null
+  // Room photo + vignette composited once per room, blitted each frame
+  private backgroundCanvas: HTMLCanvasElement | null = null
+  private backgroundRoom: Room | null = null
   private visualState: VisualState = {
     damageFlashAlpha: 0,
     screenShakeOffsetX: 0,
@@ -61,18 +67,19 @@ export class Renderer {
     ctx.save()
     ctx.translate(this.visualState.screenShakeOffsetX, this.visualState.screenShakeOffsetY)
 
-    // Clear canvas with black background
-    ctx.fillStyle = '#000'
-    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height)
-
     const currentRoom = game.rooms[game.currentRoomIndex]
     if (!currentRoom) {
+      // Nothing to draw: clear to black
+      ctx.fillStyle = '#000'
+      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height)
       ctx.restore()
       return
     }
 
+    // The room background is opaque and covers the full canvas, so no clear is needed
+
     // Draw order: Background → Ghosts → Items → Effects → HUD
-    this.renderRoomImage(currentRoom)
+    ctx.drawImage(this.getRoomBackground(currentRoom), 0, 0)
     this.renderRoomHauntingEffects()
     this.renderGhosts(currentRoom.ghosts, game.time)
     this.renderItems(currentRoom.items, currentRoom)
@@ -80,8 +87,7 @@ export class Renderer {
 
     ctx.restore()
 
-    // Render HUD (non-transformed)
-    this.renderHUD(game)
+    // HUD text is drawn by the React GameHUD overlay, not on the canvas
 
     // Render first-person hand overlay
     this.renderHandOverlay(game, deltaTime)
@@ -119,17 +125,24 @@ export class Renderer {
   /**
    * Render room background image with caching
    */
-  private renderRoomImage(room: Room): void {
-    const ctx = this.ctx
+  private renderRoomImage(room: Room, ctx: CanvasRenderingContext2D): void {
 
     // If room has custom image data, use it; otherwise generate placeholder
     if (room.imageData) {
       if (typeof room.imageData === 'string') {
         // Image URL/path - load and cache
-        this.renderImageFromSource(room.imageData)
+        this.renderImageFromSource(room.imageData, ctx)
       } else {
-        // ImageData - draw directly
-        ctx.putImageData(room.imageData, 0, 0)
+        // ImageData - convert once to an offscreen canvas, then draw it scaled to the canvas
+        let source = this.imageDataCanvases.get(room.imageData)
+        if (!source) {
+          source = document.createElement('canvas')
+          source.width = room.imageData.width
+          source.height = room.imageData.height
+          source.getContext('2d')?.putImageData(room.imageData, 0, 0)
+          this.imageDataCanvases.set(room.imageData, source)
+        }
+        ctx.drawImage(source, 0, 0, this.canvas.width, this.canvas.height)
       }
     } else {
       // Fallback: solid dark background
@@ -141,8 +154,7 @@ export class Renderer {
   /**
    * Render image from URL/path with fallback
    */
-  private renderImageFromSource(source: string): void {
-    const ctx = this.ctx
+  private renderImageFromSource(source: string, ctx: CanvasRenderingContext2D): void {
 
     // For now, use placeholder. In production, would load/cache image asset
     if (!this.cachedRoomImage) {
@@ -159,22 +171,8 @@ export class Renderer {
   private renderRoomHauntingEffects(): void {
     const ctx = this.ctx
 
-    // 1. Vignette effect (darkened edges)
-    const vignetteGradient = ctx.createRadialGradient(
-      this.canvas.width / 2,
-      this.canvas.height / 2,
-      Math.min(this.canvas.width, this.canvas.height) * 0.3,
-      this.canvas.width / 2,
-      this.canvas.height / 2,
-      Math.max(this.canvas.width, this.canvas.height) * 1.0
-    )
-    vignetteGradient.addColorStop(0, `rgba(0, 0, 0, 0)`)
-    vignetteGradient.addColorStop(0.7, `rgba(0, 0, 0, 0.2)`)
-    vignetteGradient.addColorStop(1, `rgba(0, 0, 0, ${VISUAL_EFFECTS.roomHauntingEffects.vignetteDarkness})`)
-
-    ctx.fillStyle = vignetteGradient
-    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height)
-
+    // Vignette is baked into the cached room background (see getRoomBackground)
+    // Subtle fog overlay (animated)
     // 2. Subtle fog overlay (animated)
     const fogOpacity = VISUAL_EFFECTS.roomHauntingEffects.fogOverlayOpacity * (0.8 + 0.2 * Math.sin(this.visualState.ghostFlickerPhase * 0.5))
     ctx.fillStyle = `rgba(255, 255, 255, ${fogOpacity})`
@@ -182,17 +180,18 @@ export class Renderer {
   }
 
   /**
-   * Render all ghosts with procedural shapes, blur, glow, flicker
+   * Render all ghosts. The blurred body and glow are pre-rendered once into a sprite,
+   * then each ghost draws that sprite with its own alpha and flicker scale.
    */
   private renderGhosts(ghosts: Ghost[], gameTime: number): void {
     const ctx = this.ctx
+    const sprite = this.getGhostSprite()
+    const baseRadius = VISUAL_EFFECTS.ghost.minRadius
 
     ghosts.forEach((ghost) => {
       if (ghost.health <= 0) return // Skip dead ghosts
 
       const { x, y } = ghost.position
-
-      ctx.save()
 
       // Calculate flicker opacity (0.5-1 Hz animation)
       const flickerPhase = (gameTime / 1000) * VISUAL_EFFECTS.ghost.flickerHz
@@ -206,45 +205,104 @@ export class Renderer {
         opacity = VISUAL_EFFECTS.ghost.opacity.min + (1 - flickerOpacity) * (VISUAL_EFFECTS.ghost.opacity.max - VISUAL_EFFECTS.ghost.opacity.min)
       }
 
+      const radius = baseRadius + Math.sin(flickerPhase * Math.PI * 2) * 5
+      const scale = radius / baseRadius
+      const size = sprite.width * scale
+
+      ctx.save()
       ctx.globalAlpha = opacity
+      ctx.drawImage(sprite, x - size / 2, y - size / 2, size, size)
 
-      // Ghost body: semi-transparent circle
-      const radius = VISUAL_EFFECTS.ghost.minRadius + Math.sin(flickerPhase * Math.PI * 2) * 5
-      ctx.fillStyle = '#e0e0ff'
-
-      // Apply blur filter for spectral look
-      ctx.filter = `blur(${VISUAL_EFFECTS.ghost.blurFilter}px) drop-shadow(0 0 10px rgba(255, 255, 255, 0.6))`
-
-      ctx.beginPath()
-      ctx.arc(x, y, radius, 0, Math.PI * 2)
-      ctx.fill()
-
-      // Add subtle glow by drawing multiple circles
-      ctx.globalAlpha = opacity * 0.3
-      ctx.fillStyle = '#ffffff'
-      ctx.beginPath()
-      ctx.arc(x, y, radius * 1.3, 0, Math.PI * 2)
-      ctx.fill()
-
+      // Eyes for personality (small dark circles)
       ctx.globalAlpha = opacity * 0.5
-
-      // Draw "eyes" for personality (small dark circles)
-      ctx.filter = 'none'
       ctx.fillStyle = '#1a1a2e'
       const eyeOffsetX = radius * 0.3
       const eyeOffsetY = -radius * 0.3
       const eyeRadius = 8
-
       ctx.beginPath()
       ctx.arc(x - eyeOffsetX, y + eyeOffsetY, eyeRadius, 0, Math.PI * 2)
-      ctx.fill()
-
-      ctx.beginPath()
       ctx.arc(x + eyeOffsetX, y + eyeOffsetY, eyeRadius, 0, Math.PI * 2)
       ctx.fill()
-
       ctx.restore()
     })
+  }
+
+  /**
+   * Pre-render one ghost at base radius: blurred body, glow and drop shadow.
+   * Drawn once, reused for every ghost and every frame.
+   */
+  private getGhostSprite(): HTMLCanvasElement {
+    if (this.ghostSprite) return this.ghostSprite
+
+    const baseRadius = VISUAL_EFFECTS.ghost.minRadius
+    const blur = VISUAL_EFFECTS.ghost.blurFilter
+    // Room for the glow (1.3x radius) plus blur and drop-shadow spread
+    const pad = Math.ceil(blur * 3 + 10)
+    const size = Math.ceil(baseRadius * 1.3 * 2 + pad * 2)
+    const center = size / 2
+
+    const sprite = document.createElement('canvas')
+    sprite.width = size
+    sprite.height = size
+    this.ghostSprite = sprite
+
+    const sctx = sprite.getContext('2d')
+    if (!sctx) return sprite
+
+    sctx.filter = `blur(${blur}px) drop-shadow(0 0 10px rgba(255, 255, 255, 0.6))`
+    sctx.fillStyle = '#e0e0ff'
+    sctx.beginPath()
+    sctx.arc(center, center, baseRadius, 0, Math.PI * 2)
+    sctx.fill()
+
+    sctx.globalAlpha = 0.3
+    sctx.fillStyle = '#ffffff'
+    sctx.beginPath()
+    sctx.arc(center, center, baseRadius * 1.3, 0, Math.PI * 2)
+    sctx.fill()
+
+    sctx.filter = 'none'
+    return sprite
+  }
+
+  /**
+   * Room photo with vignette, composited once per room (rebuilt on room or resize change).
+   */
+  private getRoomBackground(room: Room): HTMLCanvasElement {
+    const width = this.canvas.width
+    const height = this.canvas.height
+    const cached = this.backgroundCanvas
+    if (cached && this.backgroundRoom === room && cached.width === width && cached.height === height) {
+      return cached
+    }
+
+    const background = document.createElement('canvas')
+    background.width = width
+    background.height = height
+    this.backgroundCanvas = background
+    this.backgroundRoom = room
+
+    const bctx = background.getContext('2d')
+    if (!bctx) return background
+
+    this.renderRoomImage(room, bctx)
+
+    // Vignette (darkened edges)
+    const vignetteGradient = bctx.createRadialGradient(
+      width / 2,
+      height / 2,
+      Math.min(width, height) * 0.3,
+      width / 2,
+      height / 2,
+      Math.max(width, height) * 1.0
+    )
+    vignetteGradient.addColorStop(0, 'rgba(0, 0, 0, 0)')
+    vignetteGradient.addColorStop(0.7, 'rgba(0, 0, 0, 0.2)')
+    vignetteGradient.addColorStop(1, `rgba(0, 0, 0, ${VISUAL_EFFECTS.roomHauntingEffects.vignetteDarkness})`)
+    bctx.fillStyle = vignetteGradient
+    bctx.fillRect(0, 0, width, height)
+
+    return background
   }
 
   /**
@@ -327,19 +385,6 @@ export class Renderer {
     ctx.strokeRect(-8, -8, 16, 16)
 
     ctx.restore()
-  }
-
-  /**
-   * Render visual effects (damage flash, hitstop)
-   */
-  private renderVisualEffects(): void {
-    const ctx = this.ctx
-
-    // Damage flash: red overlay that fades
-    if (this.visualState.damageFlashAlpha > 0) {
-      ctx.fillStyle = `rgba(255, 0, 0, ${this.visualState.damageFlashAlpha * 0.3})`
-      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height)
-    }
   }
 
   /**

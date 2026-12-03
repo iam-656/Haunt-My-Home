@@ -94,6 +94,7 @@ export default function ItemDisplay({
 
       return () => clearInterval(grabTimer)
     }
+    return undefined
   }, [isGrabbing])
 
   // Handle attack animation: arc swing over 300ms
@@ -133,6 +134,7 @@ export default function ItemDisplay({
 
       return () => clearInterval(attackTimer)
     }
+    return undefined
   }, [isAttacking, heldItem])
 
   if (!heldItem) {
@@ -147,7 +149,7 @@ export default function ItemDisplay({
   const transform = `translate(${swayOffset.x}px, ${swayOffset.y}px) scale(${swayScale}) rotate(${swayRotation}deg)`
 
   return (
-    <div className="fixed bottom-8 right-8 w-48 h-48 pointer-events-none z-40">
+    <div data-testid="item-display" className="fixed bottom-8 right-8 w-48 h-48 pointer-events-none z-40">
       {/* Item Container with smooth animation */}
       <div
         className="w-full h-full bg-gradient-to-br from-gray-800/40 to-black/40 backdrop-blur-sm border border-gray-600/30 rounded-lg flex flex-col items-center justify-center"

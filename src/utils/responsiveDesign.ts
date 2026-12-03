@@ -27,6 +27,20 @@ export interface ResponsiveConfig {
  * Get current viewport size and device type
  */
 export function getViewportSize(): ViewportSize {
+  // Next.js renders client components on the server too, where `window` is undefined.
+  // Fall back to the 1920x1080 baseline so server render does not throw.
+  if (typeof window === 'undefined') {
+    return {
+      width: 1920,
+      height: 1080,
+      scale: 1,
+      isMobile: false,
+      isTablet: false,
+      isDesktop: true,
+      screenDensity: 1,
+    }
+  }
+
   const width = window.innerWidth
   const height = window.innerHeight
   const screenDensity = window.devicePixelRatio || 1
