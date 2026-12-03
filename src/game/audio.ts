@@ -440,6 +440,89 @@ export class AudioManager {
         // Node already stopped
       }
     })
+
+    this.activeAudioNodes.clear()
+
+    if (this.whisperTimeout) {
+      clearTimeout(this.whisperTimeout)
+    }
+
+    if (this.audioContext && this.audioContext.state !== 'closed') {
+      this.audioContext.close()
+    }
+  }
+
+  /**
+   * Crossfade ambient audio when transitioning rooms
+   * Fades out old ambient, fades in new ambient over specified duration
+   */
+  public crossfadeAmbient(duration: number = 300): void {
+    if (!this.audioContext || !this.masterGain || !this.ambientSource) return
+
+    try {
+      // Fade out old ambient
+      const oldGain = this.audioContext.createGain()
+      oldGain.gain.value = this.config.ambientVolume
+      oldGain.gain.linearRampToValueAtTime(0, this.audioContext.currentTime + duration / 1000)
+
+      if (this.ambientSource instanceof AudioBufferSourceNode) {
+        this.ambientSource.connect(oldGain)
+        oldGain.connect(this.masterGain)
+      } else if (this.ambientSource instanceof OscillatorNode) {
+        this.ambientSource.connect(oldGain)
+        oldGain.connect(this.masterGain)
+      }
+
+      // Stop old source after fade
+      setTimeout(() => this.stopAmbient(), duration)
+
+      // Start new ambient after fade
+      setTimeout(() => this.playAmbient(), duration)
+    } catch (error) {
+      console.error('Error during ambient crossfade:', error)
+      // Fall back to immediate stop/start
+      this.stopAmbient()
+      this.playAmbient()
+    }
+  }
+
+  /**
+   * Add reverb/echo effect to whispers for atmosphere
+   * Optional EQ/reverb on spatial sounds
+   */
+  public applyReverbToWhisper(source: AudioBufferSourceNode): void {
+    if (!this.audioContext) return
+
+    try {
+      // Add a simple delay-based reverb
+      const delay = this.audioContext.createDelay(5) // Max 5 seconds
+      const feedback = this.audioContext.createGain()
+
+      delay.delayTime.value = 0.3 // 300ms pre-delay for reverb tail
+      feedback.gain.value = 0.3 // 30% feedback for decay
+
+      source.connect(delay)
+      delay.connect(feedback)
+      feedback.connect(delay)
+
+      // This is set up but can be extended with ConvolverNode for true reverb
+    } catch (error) {
+      console.error('Error applying reverb:', error)
+    }
+  }
+
+    // Stop all active audio nodes
+    this.activeAudioNodes.forEach((node) => {
+      try {
+        if (node instanceof OscillatorNode) {
+          node.stop()
+        } else if (node instanceof AudioBufferSourceNode) {
+          node.stop()
+        }
+      } catch (error) {
+        // Node already stopped
+      }
+    })
     this.activeAudioNodes.clear()
 
     // Clear timeouts
