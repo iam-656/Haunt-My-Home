@@ -22,7 +22,7 @@ export interface AudioConfig {
  */
 export class AudioManager {
   private audioContext: AudioContext | null = null
-  private isInitialized: boolean = false
+  private _isInitialized: boolean = false
   private audioBuffers: Map<string, AudioBuffer> = new Map()
   private masterGain: GainNode | null = null
   private ambientSource: AudioBufferSource | OscillatorNode | null = null
@@ -54,6 +54,21 @@ export class AudioManager {
   private whisperFiles = ['whisper1', 'whisper2', 'whisper3']
 
   /**
+   * Get isInitialized property
+   */
+  public get isInitialized(): boolean {
+    return this._isInitialized
+  }
+
+  /**
+   * Initialize AudioContext on first user interaction
+   * Required by most browsers due to autoplay policy
+   */
+  public async initialize(): Promise<void> {
+    return this.initializeWithUserInteraction()
+  }
+
+  /**
    * Initialize AudioContext on first user interaction
    * Required by most browsers due to autoplay policy
    */
@@ -80,7 +95,7 @@ export class AudioManager {
       this.masterGain.gain.value = this.config.masterVolume
       this.masterGain.connect(this.audioContext.destination)
 
-      this.isInitialized = true
+      this._isInitialized = true
       console.log('Audio context initialized successfully')
 
       // Load all audio files after context is ready
@@ -95,7 +110,7 @@ export class AudioManager {
    * Falls back to synthesis if files cannot be loaded
    */
   private async loadAllAudioFiles(): Promise<void> {
-    if (!this.isInitialized) return
+    if (!this._isInitialized) return
 
     const loadTasks = Object.entries(this.audioFiles).map(([name, url]) =>
       this.loadAudio(name, url).catch((error) => {
@@ -397,7 +412,7 @@ export class AudioManager {
    * Check if audio context is initialized
    */
   public getIsInitialized(): boolean {
-    return this.isInitialized
+    return this._isInitialized
   }
 
   /**

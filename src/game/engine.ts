@@ -15,6 +15,7 @@ import {
   GhostAIState,
   CollisionResult,
   ItemType,
+  InputState,
 } from './types'
 import {
   getRoomConfig,
@@ -557,5 +558,102 @@ export class GameEngine {
       this.game.stats.heldItem = item
       this.emitEvent('ITEM_PICKED_UP', { itemId, itemType: item.type })
     }
+  }
+
+  /**
+   * Grab the nearest item to player
+   */
+  public grabNearestItem(): Item | null {
+    const currentRoom = this.game.rooms[this.game.currentRoomIndex]
+    let nearestItem: Item | null = null
+    let nearestDistance = COLLISION.itemGrabRange
+
+    for (const item of currentRoom.items) {
+      if (item.grabbed) continue
+
+      const distance = this.distanceBetween(
+        { x: this.playerPositionX, y: this.playerPositionY },
+        item.position
+      )
+
+      if (distance < nearestDistance) {
+        nearestItem = item
+        nearestDistance = distance
+      }
+    }
+
+    if (nearestItem) {
+      this.grabItem(nearestItem.id)
+    }
+
+    return this.game.stats.heldItem
+  }
+
+  /**
+   * Attack with held item (wrapper for GameContainer)
+   */
+  public attackWithHeldItem(heldItem: Item | null): CollisionResult {
+    if (!heldItem) {
+      return { hit: false, ghostsHit: [], damage: 0 }
+    }
+
+    const weaponType = heldItem.type === 'prop' ? 'knife' : (heldItem.type as ItemType)
+    return this.attack(weaponType)
+  }
+
+  /**
+   * Change to a different room
+   */
+  public changeRoom(roomNumber: number): void {
+    if (roomNumber < 1 || roomNumber > GAME_CONFIG.roomCount) {
+      return
+    }
+
+    const roomIndex = roomNumber - 1
+    this.game.currentRoomIndex = roomIndex
+    this.game.stats.currentRoom = roomNumber
+    this.game.stats.health = GAME_CONFIG.initialHealth // Reset health when changing rooms
+
+    // Respawn ghosts for the new room
+    const config = getRoomConfig(roomNumber)
+    this.game.rooms[roomIndex] = {
+      ...this.game.rooms[roomIndex],
+      ghosts: this.spawnGhosts(config.spawnCount, roomNumber, config),
+    }
+
+    this.game.state = 'PLAYING'
+  }
+
+  /**
+   * Set input state for player movement
+   */
+  public setInputState(action: keyof InputState, value: boolean): void {
+    this.game.inputState[action] = value
+
+    // Handle player movement based on input state
+    const moveSpeed = calculateGhostSpeed(this.game.stats.currentRoom) * 1.5
+
+    let moveX = 0
+    let moveY = 0
+
+    if (this.game.inputState.moveUp) moveY -= moveSpeed
+    if (this.game.inputState.moveDown) moveY += moveSpeed
+    if (this.game.inputState.moveLeft) moveX -= moveSpeed
+    if (this.game.inputState.moveRight) moveX += moveSpeed
+
+    // Apply movement
+    this.playerPositionX += moveX
+    this.playerPositionY += moveY
+
+    // Clamp to room bounds
+    this.playerPositionX = Math.max(50, Math.min(GAME_CONFIG.canvasWidth - 50, this.playerPositionX))
+    this.playerPositionY = Math.max(50, Math.min(GAME_CONFIG.canvasHeight - 50, this.playerPositionY))
+  }
+
+  /**
+   * Get current game state (read-only snapshot) - GameContainer compatible name
+   */
+  public getGameState(): Game {
+    return { ...this.game }
   }
 }
