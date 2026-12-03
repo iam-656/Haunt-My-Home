@@ -4,8 +4,9 @@
   "description": "Browser-based first-person survival horror game",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "setup-audio": "node scripts/generateAudio.js",
+    "dev": "npm run setup-audio && next dev",
+    "build": "npm run setup-audio && next build",
     "start": "next start",
     "lint": "next lint",
     "test": "jest --watch",
