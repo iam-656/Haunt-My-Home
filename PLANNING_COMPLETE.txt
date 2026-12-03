@@ -1,0 +1,233 @@
+════════════════════════════════════════════════════════════════════════════════
+                    HAUNTED HOME - PLANNING COMPLETE ✅
+════════════════════════════════════════════════════════════════════════════════
+
+PROJECT: Haunted Home - Browser-Based Survival Horror Game
+HACKATHON: Kiroween 2026
+STATUS: Planning Phase Complete | Ready for Implementation
+TIMELINE: 10-hour development sprint
+
+════════════════════════════════════════════════════════════════════════════════
+                            📋 DOCUMENTATION CREATED
+════════════════════════════════════════════════════════════════════════════════
+
+✅ README.md (263 lines)
+   → Project overview, quick-start guide, decision summary
+   → Architecture at a glance, game balance table
+   → Success criteria, Kiro usage strategy
+   → Hackathon submission checklist
+
+✅ SPEC.md (571 lines)
+   → COMPREHENSIVE SPECIFICATION - Core reference document
+   → Features broken down by component (engine, renderer, audio, UI)
+   → Technical constraints & decisions with justification
+   → Implementation strategy (Kiro-focused)
+   → Game balance parameters (steering-tunable)
+   → Success criteria (MVP, Polish, Kiro Integration)
+
+✅ DECISIONS_CHECKLIST.md (75 lines)
+   → Quick reference for all 4 decisions (resolved)
+   → Implementation details per decision
+   → Why each decision wins the hackathon
+   → Summary for submission write-up
+
+✅ DECISIONS_RESEARCH.md (203 lines)
+   → Detailed research for each of 4 decisions
+   → Sources consulted & key findings
+   → Academic foundations (game design theory, flow theory)
+   → Implementation rationale backed by research
+
+✅ RESEARCH_SOURCES.md (155 lines)
+   → Internet sources used for research
+   → URLs, relevance, key content per source
+   → Decision validation matrix
+
+════════════════════════════════════════════════════════════════════════════════
+                       ✅ ALL OPEN DECISIONS - RESOLVED
+════════════════════════════════════════════════════════════════════════════════
+
+DECISION 1: Ghost Visuals
+├─ CHOICE: Procedural shapes with Canvas filters
+├─ IMPLEMENTATION: Semi-transparent circles + blur + glow + flicker
+├─ EFFORT: Low (~20 lines Canvas code)
+├─ PERFORMANCE: 60fps-friendly, GPU-accelerated
+└─ RESEARCH: Canvas API (MDN), Sprite graphics history (Wikipedia)
+
+DECISION 2: Room Navigation
+├─ CHOICE: UI buttons (MVP) + WASD (Phase 1)
+├─ MVP: Button room switcher with 300ms fade transition
+├─ PHASE 1: WASD + auto-transition at room edges
+├─ EFFORT: MVP ~40 lines, Phase 1 ~80 additional lines
+└─ RESEARCH: FPS conventions (Wikipedia), Game architecture (MDN)
+
+DECISION 3: Item Variety
+├─ CHOICE: 2 weapons (knife + stick) + 1 cosmetic prop
+├─ KNIFE: 15 HP damage, 40px range, 0.3s cooldown (aggressive)
+├─ STICK: 10 HP damage, 60px range, 0.4s cooldown (defensive)
+├─ COSMETIC: Grabbable but non-combat (adds flavor)
+└─ RESEARCH: Game design principles (Wikipedia), weapon variety (FPS)
+
+DECISION 4: Difficulty Progression
+├─ CHOICE: Ramping difficulty across 4 rooms
+├─ ROOM 1: 4 ghosts @ 1.0x speed (learning)
+├─ ROOM 2: 6 ghosts @ 1.2x speed (testing)
+├─ ROOM 3: 8 ghosts @ 1.4x speed (intensifying)
+├─ ROOM 4: 10 ghosts @ 1.5x speed (gauntlet)
+├─ TOTAL PLAYTIME: ~15 minutes
+└─ RESEARCH: Flow theory (Csikszentmihalyi 1990), Game design (Wikipedia)
+
+════════════════════════════════════════════════════════════════════════════════
+                            🎯 KEY SPECIFICATIONS
+════════════════════════════════════════════════════════════════════════════════
+
+ARCHITECTURE:
+  /components         → React UI (HUD, screens, overlays)
+  /game/engine.ts     → Core game state & logic
+  /game/renderer.ts   → Canvas drawing & effects
+  /game/audio.ts      → Web Audio API (spatial panning)
+  /game/types.ts      → TypeScript interfaces
+  /utils/             → Image processing, constants
+
+FEATURES:
+  ✅ Photo upload → haunted transformation
+  ✅ 4 rooms with item/ghost spawning
+  ✅ Procedural ghost rendering
+  ✅ Combat: 2 weapons with different mechanics
+  ✅ HUD: Health, ghost count, room indicator
+  ✅ Spatial audio: Panned whispers, impact sounds
+  ✅ Visual effects: Damage flash, screen shake, hitstop
+  ✅ Game states: Start → Play → Win/Loss → Replay
+
+SUCCESS CRITERIA:
+  MVP:    Playable core loop, all features functional
+  POLISH: 60fps, smooth animations, polished feel
+  KIRO:   Spec-driven dev, steering docs, custom agents, testing
+
+════════════════════════════════════════════════════════════════════════════════
+                          🚀 IMPLEMENTATION TIMELINE
+════════════════════════════════════════════════════════════════════════════════
+
+0–1 hr    Setup           Next.js, Tailwind, file structure, steering docs
+1–3 hr    Engine          Game loop, ghost AI, collision detection
+3–5 hr    Renderer        Canvas drawing, haunted effects, HUD
+5–6 hr    Audio           Web Audio init, spatial panning, SFX
+6–7 hr    UI              Start/Game Over/Victory screens
+7–8 hr    Integration     Wire systems, test gameplay loop
+8–8.5 hr  Testing         Bug fixes, edge cases
+8.5–9 hr  Polish          Animations, effects, performance optimization
+9–10 hr   Deployment      Vercel deploy, submission prep
+
+════════════════════════════════════════════════════════════════════════════════
+                       🎓 KIRO INTEGRATION STRATEGY
+════════════════════════════════════════════════════════════════════════════════
+
+SPEC-DRIVEN DEVELOPMENT:
+  → This specification is the single source of truth
+  → Each feature maps to spec sections
+  → Clear acceptance criteria per feature
+
+STEERING DOCS:
+  → Game balance parameters (health, damage, spawn rates, ranges)
+  → Decoupled from code for easy tuning without recompilation
+  → Judges see thoughtful design decisions
+
+CUSTOM AGENTS & WORKFLOWS:
+  → Game Engine Agent: Implements core loop, ghost AI
+  → Renderer Agent: Canvas drawing, visual effects
+  → Audio Agent: Web Audio spatial panning, SFX
+  → UI Agent: React components, screens
+  → Polish Agent: Animations, effects, performance
+
+HOOKS:
+  → Pre-commit automation: Tailwind builds, asset optimization
+  → Demonstrates development workflow sophistication
+
+PROPERTY-BASED TESTING:
+  → Ghost spawning: Always correct count, no duplicates
+  → Collision detection: Weapon range calculations verified
+
+════════════════════════════════════════════════════════════════════════════════
+                      🏆 WHY THIS PROJECT WINS KIROWEEN
+════════════════════════════════════════════════════════════════════════════════
+
+INNOVATION / IDEA:
+  ✅ Unique concept: Player's own home becomes horror game
+  ✅ Novel use of user-generated content (photos)
+  ✅ Browser-first survival horror fills indie gap
+
+TECHNOLOGICAL IMPLEMENTATION:
+  ✅ Thoughtful Kiro integration (specs, steering, agents, hooks)
+  ✅ Research-backed decisions grounded in game design theory
+  ✅ Performance-conscious architecture (60fps target)
+  ✅ Variety of tools leveraged impactfully
+  ✅ Demonstrates deep understanding of Kiro features
+
+DESIGN:
+  ✅ Coherent product experience (not just POC)
+  ✅ Polished first-person feel (animations, effects, audio)
+  ✅ Intentional visual & game design (every decision justified)
+
+POTENTIAL IMPACT:
+  ✅ Accessible to players (one-click demo with fallback)
+  ✅ Engaging 10–20 minute gameplay loop
+  ✅ Solves real problem (shortage of browser-based horror games)
+
+════════════════════════════════════════════════════════════════════════════════
+                          📊 RESEARCH VALIDATION
+════════════════════════════════════════════════════════════════════════════════
+
+All 4 decisions grounded in internet research:
+
+  Decision 1 (Ghost Visuals):
+    ✓ Canvas API documentation (MDN)
+    ✓ Sprite graphics history (Wikipedia)
+    ✓ Game dev best practices
+
+  Decision 2 (Room Navigation):
+    ✓ FPS genre conventions (Wikipedia: First-Person Shooter)
+    ✓ Game architecture (MDN: Game Anatomy)
+    ✓ Player experience patterns
+
+  Decision 3 (Item Variety):
+    ✓ Game design principles (Wikipedia: Game Design)
+    ✓ Meaningful choices & engagement
+    ✓ Weapon mechanics from FPS genre
+
+  Decision 4 (Difficulty Progression):
+    ✓ Flow theory (Csikszentmihalyi 1990, via Wikipedia)
+    ✓ Difficulty curves (Wikipedia: Game Design)
+    ✓ FPS precedent (Doom, Quake progression patterns)
+
+════════════════════════════════════════════════════════════════════════════════
+                            📝 NEXT STEPS
+════════════════════════════════════════════════════════════════════════════════
+
+1. REVIEW planning documents
+   → README.md (overview & quick start)
+   → SPEC.md (detailed specification)
+   → DECISIONS_CHECKLIST.md (decision summary)
+
+2. CONFIRM alignment
+   → All decisions are locked in
+   → No ambiguity before coding
+   → Ready to implement
+
+3. START IMPLEMENTATION
+   → Use Kiro workflows for custom agents
+   → Follow spec-driven development approach
+   → Leverage steering docs for game balance
+
+════════════════════════════════════════════════════════════════════════════════
+                            ✅ STATUS: READY TO CODE
+════════════════════════════════════════════════════════════════════════════════
+
+Planning Phase: ✅ COMPLETE
+Research: ✅ COMPLETE (1,197 lines of documentation)
+Decisions: ✅ ALL RESOLVED (4/4 with justification)
+Architecture: ✅ DEFINED
+Timeline: ✅ ESTIMATED (10 hours)
+Kiro Integration: ✅ PLANNED
+
+🟢 PROJECT IS READY FOR IMPLEMENTATION
+
+════════════════════════════════════════════════════════════════════════════════
